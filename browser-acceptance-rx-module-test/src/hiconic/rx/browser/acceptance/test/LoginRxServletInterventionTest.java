@@ -15,11 +15,13 @@ package hiconic.rx.browser.acceptance.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringWriter;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,7 +32,9 @@ import org.junit.Test;
 import hiconic.rx.security.web.api.LoginOption;
 import hiconic.rx.security.web.api.WebSecurityConstants;
 import hiconic.rx.security.web.processing.servlet.LoginRxServlet;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 public class LoginRxServletInterventionTest {
 
@@ -99,6 +103,21 @@ public class LoginRxServletInterventionTest {
 		}
 	}
 
+	@Test
+	public void automaticExternalLoginUsesResolvedPublicUrl() throws Exception {
+		TestLoginRxServlet servlet = new TestLoginRxServlet();
+		servlet.setLocalLoginEnabled(false);
+		servlet.setLoginOptions(List.of(ENTRA));
+		servlet.setExternalUrlResolver((request, path) -> "https://claims.example.test/services/" + stripLeadingSlash(path));
+		Map<String, Object> calls = new HashMap<>();
+
+		servlet.invokeService(request(Map.of(WebSecurityConstants.REQUEST_PARAM_CONTINUE, "https://claims.example.test/app")),
+				response(calls));
+
+		assertThat(calls.get("redirect")).isEqualTo(
+				"https://claims.example.test/services/auth/entra?continue=https%3A%2F%2Fclaims.example.test%2Fapp");
+	}
+
 	private TestLoginRxServlet servlet() {
 		TestLoginRxServlet servlet = new TestLoginRxServlet();
 		servlet.setLocalLoginEnabled(true);
@@ -114,11 +133,27 @@ public class LoginRxServletInterventionTest {
 		});
 	}
 
+	private HttpServletResponse response(Map<String, Object> calls) {
+		return proxy(HttpServletResponse.class, (method, args) -> {
+			if (method.getName().equals("sendRedirect"))
+				calls.put("redirect", args[0]);
+			return defaultValue(method.getReturnType());
+		});
+	}
+
+	private static String stripLeadingSlash(String value) {
+		return value.startsWith("/") ? value.substring(1) : value;
+	}
+
 	private static class TestLoginRxServlet extends LoginRxServlet {
 		private static final long serialVersionUID = 1L;
 
 		VelocityContext context(HttpServletRequest request) {
 			return createContext(request, null);
+		}
+
+		void invokeService(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+			service(request, response);
 		}
 	}
 

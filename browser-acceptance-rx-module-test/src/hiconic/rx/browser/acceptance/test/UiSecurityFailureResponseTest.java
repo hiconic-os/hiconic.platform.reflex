@@ -42,12 +42,17 @@ public class UiSecurityFailureResponseTest {
 		HttpServletRequest request = request(requestCalls, null);
 		HttpServletResponse response = response(responseCalls);
 
-		new UiSecurityFailureResponse("/login", ACCESS_DENIED_PATH).respond(request, response,
+		new UiSecurityFailureResponse("/login", ACCESS_DENIED_PATH, this::externalUrl).respond(request, response,
 				Reasons.build(AuthenticationFailure.T).text("Authentication required").toReason());
 
 		assertThat(responseCalls.get("redirect"))
-				.isEqualTo("http://example.test/services/login?continue=http%3A%2F%2Fexample.test%2Fservices%2Fabout%3Fdetails%3Dfull");
+				.isEqualTo("https://example.test/services/login?continue=https%3A%2F%2Fexample.test%2Fservices%2Fabout%3Fdetails%3Dfull");
 		assertThat(requestCalls).doesNotContainKey("forward");
+	}
+
+	private String externalUrl(HttpServletRequest request, String path) {
+		String relativePath = path.startsWith("/") ? path.substring(1) : path;
+		return "https://example.test/services/" + relativePath;
 	}
 
 	@Test

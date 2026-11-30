@@ -143,6 +143,7 @@ public class WebSecurityRxModuleSpace
 		LoginRxServlet bean = new LoginRxServlet();
 		bean.setLocalLoginEnabled(configurationManager().localLoginEnabled());
 		bean.setLoginOptions(loginOptions());
+		bean.setExternalUrlResolver(webServer::externalRequestUrl);
 		return bean;
 	}
 
@@ -150,6 +151,7 @@ public class WebSecurityRxModuleSpace
 	private LogoutRxServlet logoutServlet() {
 		LogoutRxServlet bean = new LogoutRxServlet();
 		bean.setRequestEvaluator(platform.serviceProcessing().evaluator());
+		bean.setExternalUrlResolver(webServer::externalRequestUrl);
 
 		String loginPath = defaultLoginPath();
 		if (!StringTools.isBlank(loginPath))
@@ -258,7 +260,7 @@ public class WebSecurityRxModuleSpace
 		if (StringTools.isBlank(loginPath))
 			return reasonedSecurityFailureResponse();
 
-		return new UiSecurityFailureResponse(loginPath, WebSecurityConstants.ACCESS_DENIED_PATH);
+		return new UiSecurityFailureResponse(loginPath, WebSecurityConstants.ACCESS_DENIED_PATH, webServer::externalRequestUrl);
 	}
 
 	@Override

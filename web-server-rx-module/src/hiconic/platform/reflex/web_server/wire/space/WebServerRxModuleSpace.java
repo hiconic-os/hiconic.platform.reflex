@@ -50,6 +50,7 @@ import hiconic.platform.reflex.web_server.processing.AccessLogExclusionPredicate
 import hiconic.platform.reflex.web_server.processing.AccessLogFailureTrackingHandler;
 import hiconic.platform.reflex.web_server.processing.ApplicationStateGateHandler;
 import hiconic.platform.reflex.web_server.processing.DelegatingAuthenticationContextFilter;
+import hiconic.platform.reflex.web_server.processing.ExternalRequestUrlResolver;
 import hiconic.platform.reflex.web_server.processing.DefaultRxServlet;
 import hiconic.platform.reflex.web_server.processing.InstanceEndpointConfigurator;
 import hiconic.platform.reflex.web_server.processing.PackagedWebResourceServlet;
@@ -508,6 +509,16 @@ public class WebServerRxModuleSpace implements RxModuleContract, WebServerContra
 
 		String forwardedScheme = firstForwardedValue(request.getHeader("X-Forwarded-Proto"));
 		return forwardedScheme != null ? forwardedScheme : request.getScheme();
+	}
+
+	@Override
+	public String externalRequestUrl(HttpServletRequest request, String applicationRelativePath) {
+		return externalRequestUrlResolver().resolve(request, applicationRelativePath);
+	}
+
+	@Managed
+	private ExternalRequestUrlResolver externalRequestUrlResolver() {
+		return new ExternalRequestUrlResolver(this::publicUrl, () -> configuration().getUsePublicUrlAsOrigin());
 	}
 
 	private static String firstForwardedValue(String value) {

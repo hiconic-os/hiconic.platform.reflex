@@ -16,6 +16,7 @@ package hiconic.rx.security.web.processing.servlet;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 import com.braintribe.codec.Codec;
 import com.braintribe.codec.string.MapCodec;
@@ -34,10 +35,17 @@ public class UiSecurityFailureResponse implements SecurityFailureResponse {
 	private final String relativeLoginPath;
 	private final String accessDeniedPath;
 	private final Codec<Map<String, String>, String> urlParamCodec;
+	private final BiFunction<HttpServletRequest, String, String> externalUrlResolver;
 
 	public UiSecurityFailureResponse(String relativeLoginPath, String accessDeniedPath) {
+		this(relativeLoginPath, accessDeniedPath, UiSecurityFailureResponse::resolveProxyAware);
+	}
+
+	public UiSecurityFailureResponse(String relativeLoginPath, String accessDeniedPath,
+			BiFunction<HttpServletRequest, String, String> externalUrlResolver) {
 		this.relativeLoginPath = relativeLoginPath;
 		this.accessDeniedPath = accessDeniedPath;
+		this.externalUrlResolver = externalUrlResolver;
 		this.urlParamCodec = urlParamCodec();
 	}
 
@@ -53,18 +61,19 @@ public class UiSecurityFailureResponse implements SecurityFailureResponse {
 	}
 
 	private String loginUrl(HttpServletRequest request) {
-		String contextUrl = ServletTools.getServletContextUrlProxyAware(request);
-		StringBuilder continueUrl = new StringBuilder(contextUrl).append(request.getServletPath());
+		StringBuilder continuePath = new StringBuilder(request.getServletPath());
 
 		if (request.getPathInfo() != null)
-			continueUrl.append(request.getPathInfo());
+			continuePath.append(request.getPathInfo());
 		if (request.getQueryString() != null)
-			continueUrl.append('?').append(request.getQueryString());
+			continuePath.append('?').append(request.getQueryString());
+		String continueUrl = externalUrlResolver.apply(request, continuePath.toString());
 
 		Map<String, String> params = new HashMap<>();
-		params.put(WebSecurityConstants.REQUEST_PARAM_CONTINUE, continueUrl.toString());
+		params.put(WebSecurityConstants.REQUEST_PARAM_CONTINUE, continueUrl);
 
-		return contextUrl + relativeLoginPath + "?" + urlParamCodec.encode(params);
+		String separator = relativeLoginPath.contains("?") ? "&" : "?";
+		return externalUrlResolver.apply(request, relativeLoginPath + separator + urlParamCodec.encode(params));
 	}
 
 	private Codec<Map<String, String>, String> urlParamCodec() {
@@ -72,5 +81,11 @@ public class UiSecurityFailureResponse implements SecurityFailureResponse {
 		codec.setEscapeCodec(new UrlEscapeCodec());
 		codec.setDelimiter("&");
 		return codec;
+	}
+
+	private static String resolveProxyAware(HttpServletRequest request, String path) {
+		String contextUrl = ServletTools.getServletContextUrlProxyAware(request);
+		String relativePath = path.startsWith("/") ? path.substring(1) : path;
+		return contextUrl.endsWith("/") ? contextUrl + relativePath : contextUrl + "/" + relativePath;
 	}
 }

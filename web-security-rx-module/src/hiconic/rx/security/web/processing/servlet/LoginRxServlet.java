@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 import org.apache.velocity.VelocityContext;
 
@@ -41,6 +42,7 @@ public class LoginRxServlet extends BasicTemplateBasedServlet implements Initial
 
 	private boolean localLoginEnabled = true;
 	private List<LoginOption> loginOptions = List.of();
+	private BiFunction<HttpServletRequest, String, String> externalUrlResolver = (request, path) -> path;
 		
 	@Override
 	public void postConstruct() {
@@ -50,7 +52,8 @@ public class LoginRxServlet extends BasicTemplateBasedServlet implements Initial
 	@Override
 	protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 		if (shouldRedirectDirectly(request)) {
-			response.sendRedirect(targetUrl(loginOptions.get(0), request.getParameter(WebSecurityConstants.REQUEST_PARAM_CONTINUE)));
+			String target = targetUrl(loginOptions.get(0), request.getParameter(WebSecurityConstants.REQUEST_PARAM_CONTINUE));
+			response.sendRedirect(externalUrlResolver.apply(request, target));
 			return;
 		}
 
@@ -152,6 +155,11 @@ public class LoginRxServlet extends BasicTemplateBasedServlet implements Initial
 	@Configurable
 	public void setLoginOptions(List<LoginOption> loginOptions) {
 		this.loginOptions = List.copyOf(loginOptions);
+	}
+
+	@Configurable
+	public void setExternalUrlResolver(BiFunction<HttpServletRequest, String, String> externalUrlResolver) {
+		this.externalUrlResolver = externalUrlResolver;
 	}
 
 }

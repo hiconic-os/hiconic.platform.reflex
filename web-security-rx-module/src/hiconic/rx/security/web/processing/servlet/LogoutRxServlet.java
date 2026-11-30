@@ -4,6 +4,7 @@ package hiconic.rx.security.web.processing.servlet;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 import com.braintribe.cfg.Configurable;
 import com.braintribe.cfg.Required;
@@ -40,6 +41,7 @@ public class LogoutRxServlet extends HttpServlet {
 	private Codec<Map<String, String>, String> urlParamCodec;
 
 	private RemoteClientAddressResolver remoteAddressResolver;
+	private BiFunction<HttpServletRequest, String, String> externalUrlResolver = (request, path) -> path;
 
 	@Configurable
 	@Required
@@ -102,7 +104,7 @@ public class LogoutRxServlet extends HttpServlet {
 			String paramString = getUrlParamCodec().encode(queryParams);
 			String loginPath = relativeLoginPath.contains("?") ? relativeLoginPath.concat("&").concat(paramString)
 					: relativeLoginPath.concat("?").concat(paramString);
-			resp.sendRedirect(loginPath);
+			resp.sendRedirect(externalUrlResolver.apply(req, loginPath));
 		} catch (Exception e) {
 			// ErrorRenderer errorRenderer = new ErrorRenderer();
 			throw new HttpException(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Could not logout session: " + sessionId, e);
@@ -147,5 +149,10 @@ public class LogoutRxServlet extends HttpServlet {
 	@Configurable
 	public void setRelativeLoginPath(String relativeLoginPath) {
 		this.relativeLoginPath = relativeLoginPath;
+	}
+
+	@Configurable
+	public void setExternalUrlResolver(BiFunction<HttpServletRequest, String, String> externalUrlResolver) {
+		this.externalUrlResolver = externalUrlResolver;
 	}
 }

@@ -115,6 +115,15 @@ public interface WebServerContract extends RxExportContract {
 	String externalRequestScheme(HttpServletRequest request);
 
 	/**
+	 * Resolves an application-relative path against the externally visible servlet context of the given request.
+	 * <p>
+	 * Depending on the web-server configuration, the external origin is either taken from {@link #publicUrl()} or from the live request and its
+	 * forwarding headers. This method must be used for server-side redirects: servlet containers otherwise turn relative locations into absolute
+	 * URLs using their internal connection, which may use a different scheme or host behind a reverse proxy.
+	 */
+	String externalRequestUrl(HttpServletRequest request, String applicationRelativePath);
+
+	/**
 	 * {@link #publicUrl()}, possibly with the default endpoint path
 	 * <p>
 	 * The value DOES NOT END WITH '/'!!!
