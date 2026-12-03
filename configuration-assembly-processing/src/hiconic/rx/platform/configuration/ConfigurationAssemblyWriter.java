@@ -105,7 +105,7 @@ public final class ConfigurationAssemblyWriter {
 			for (Map.Entry<ConfigurationKey, GenericEntity> entry : assembly.configurations().entrySet()) {
 				String yaml;
 				try {
-					yaml = serialize(entry.getValue(), entry.getKey().type());
+					yaml = serializeEffectiveConfiguration(entry.getValue(), entry.getKey().type());
 				} catch (RuntimeException e) {
 					return Reasons.build(ConfigurationError.T)
 							.text("Could not serialize assembled configuration " + entry.getKey().displayName() + " to "
@@ -465,7 +465,7 @@ public final class ConfigurationAssemblyWriter {
 			Files.createDirectories(compiledDirectory);
 
 			for (Map.Entry<ConfigurationKey, GenericEntity> entry : assembly.configurations().entrySet()) {
-				String yaml = serialize(entry.getValue(), entry.getKey().type());
+				String yaml = serializeEffectiveConfiguration(entry.getValue(), entry.getKey().type());
 				Maybe<Void> roundtripMaybe = verifyRoundtrip(entry.getKey(), yaml);
 				if (roundtripMaybe.isUnsatisfied())
 					return roundtripMaybe;
@@ -561,7 +561,7 @@ public final class ConfigurationAssemblyWriter {
 					.cause(readMaybe.whyUnsatisfied())
 					.toMaybe();
 
-		String repeated = serialize(readMaybe.get(), key.type());
+		String repeated = serializeEffectiveConfiguration(readMaybe.get(), key.type());
 		if (!yaml.equals(repeated))
 			return ConfigurationError.create("Configuration serialization is not stable for " + key.displayName()).asMaybe();
 
@@ -577,9 +577,19 @@ public final class ConfigurationAssemblyWriter {
 	}
 
 	private static String serialize(GenericEntity entity, EntityType<?> type) {
+		return serialize(entity, type, false);
+	}
+
+	/** Empty Java values can intentionally override non-empty model initializers in an effective configuration. */
+	private static String serializeEffectiveConfiguration(GenericEntity entity, EntityType<?> type) {
+		return serialize(entity, type, true);
+	}
+
+	private static String serialize(GenericEntity entity, EntityType<?> type, boolean writeEmptyProperties) {
 		GmSerializationOptions options = GmSerializationOptions.deriveDefaults()
 				.inferredRootType(type)
 				.outputPrettiness(OutputPrettiness.high)
+				.writeEmptyProperties(writeEmptyProperties)
 				.set(PlaceholderSupport.class, true)
 				.set(ValueDescriptorExpressionCodecOption.class, RxConfigurationValueDescriptorExperts.expressionCodec())
 				.set(ValueDescriptorExpressionProjectionOption.class, (inferredType, value) -> {

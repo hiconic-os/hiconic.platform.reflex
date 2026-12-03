@@ -243,6 +243,43 @@ public class ConfigurationImportDeclarationsTest {
 	}
 
 	@Test
+	public void preservesExplicitEmptyValueThatOverridesModeledInitializer() throws Exception {
+		Path root = temporaryFolder.newFolder("initializer-override").toPath();
+		artifact(root, "base", Map.of(
+				"HICONIC-CONF/sample-configuration.yaml", "enabled: false\n"));
+
+		var assemblyMaybe = new ModeledConfigurationAssembler(
+				new ClasspathIndex(root),
+				temporaryFolder.newFolder("initializer-override-conf"),
+				"HICONIC-CONF",
+				List.of(SampleConfiguration.T))
+				.assemble();
+
+		assertThat(assemblyMaybe.isSatisfied())
+				.withFailMessage(() -> assemblyMaybe.whyUnsatisfied().stringify())
+				.isTrue();
+
+		Path output = temporaryFolder.newFolder("initializer-override-output").toPath();
+		Path protocol = output.resolve("configuration-compilation.yaml");
+		var writeMaybe = ConfigurationAssemblyWriter.write(
+				assemblyMaybe.get(), new ClasspathIndex(root), output, protocol);
+
+		assertThat(writeMaybe.isSatisfied())
+				.withFailMessage(() -> writeMaybe.whyUnsatisfied().stringify())
+				.isTrue();
+		Path compiledConfiguration = output.resolve("compiled/sample-configuration.yaml");
+		assertThat(compiledConfiguration)
+				.content()
+				.contains("enabled: false");
+
+		var rereadMaybe = YamlConfigurations.read(SampleConfiguration.T).from(compiledConfiguration.toFile());
+		assertThat(rereadMaybe.isSatisfied())
+				.withFailMessage(() -> rereadMaybe.whyUnsatisfied().stringify())
+				.isTrue();
+		assertThat(rereadMaybe.get().getEnabled()).isFalse();
+	}
+
+	@Test
 	public void preservesPackagedResourceExpressionsForRuntimeWithoutTreatingThemAsImports() throws Exception {
 		Path root = temporaryFolder.newFolder("packaged-resources").toPath();
 		artifact(root, "resources", Map.of(
