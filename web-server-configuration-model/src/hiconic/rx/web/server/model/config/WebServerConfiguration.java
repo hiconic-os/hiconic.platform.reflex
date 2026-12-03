@@ -169,9 +169,10 @@ public interface WebServerConfiguration extends GenericEntity {
 	boolean getAccessLogEnabled();
 	void setAccessLogEnabled(boolean accessLogEnabled);
 
-	@Description("Undertow access-log pattern used when accessLogEnabled is true. The hiconic.accessLogOutcome request attribute contains "
+	@Description("Undertow access-log pattern used when accessLogEnabled is true. client is the logical remote address resolved from "
+			+ "standard proxy headers and peer is the direct transport peer. The hiconic.accessLogOutcome request attribute contains "
 			+ "the sent status, NO_RESPONSE, or a failure marker with an optional traceback ID.")
-	@Initializer("'%h %l %u \"%r\" %{r,hiconic.accessLogOutcome} %b %Dms'")
+	@Initializer("'client=%{r,hiconic.remoteClientAddress} peer=%h %l %u \"%r\" %{r,hiconic.accessLogOutcome} %b %Dms'")
 	String getAccessLogFormat();
 	void setAccessLogFormat(String accessLogFormat);
 

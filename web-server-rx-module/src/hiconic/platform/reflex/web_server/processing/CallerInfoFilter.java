@@ -47,6 +47,12 @@ import jakarta.servlet.http.HttpServletResponse;
  * {@link AttributeContext} with {@link RequestorAddressAspect} set
  */
 public class CallerInfoFilter implements HttpFilter {
+	/**
+	 * Servlet request attribute exposed to the Undertow access log. It deliberately contains the same logical client
+	 * address as {@link RequestorAddressAspect}; the direct transport peer remains available separately through the
+	 * access-log {@code %h} token.
+	 */
+	public static final String REMOTE_CLIENT_ADDRESS_REQUEST_ATTRIBUTE = "hiconic.remoteClientAddress";
 
 	private RemoteClientAddressResolver remoteAddressResolver;
 
@@ -73,13 +79,15 @@ public class CallerInfoFilter implements HttpFilter {
 
 		String requestorId = request.getHeader("gm-rpc-client-id");
 		String requestedEndpoint = request.getRequestURL().toString();
+		String remoteClientAddress = getClientRemoteInternetAddress(request);
+		request.setAttribute(REMOTE_CLIENT_ADDRESS_REQUEST_ATTRIBUTE, remoteClientAddress);
 
 		AttributeContext attributeContext = AttributeContexts.peek();
 		ServletRequestContext servletContext = ServletRequestContext.current();
 		RequestMetaLoggingControl control = servletContext == null ? null
 				: RequestMetaLoggingHandler.control(servletContext.getExchange());
 		AttributeContextBuilder contextBuilder = attributeContext.derive() //
-				.set(RequestorAddressAspect.class, getClientRemoteInternetAddress(request)) //
+				.set(RequestorAddressAspect.class, remoteClientAddress) //
 				.set(CallerAcceptedLocales.class, getLocaleList(request)) //
 				.set(RequestorIdAspect.class, requestorId) //
 				.set(RequestedEndpointAspect.class, requestedEndpoint) //

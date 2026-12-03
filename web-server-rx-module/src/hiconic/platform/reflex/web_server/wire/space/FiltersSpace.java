@@ -51,7 +51,9 @@ public class FiltersSpace implements WireSpace {
 
 	@Managed
 	public CallerInfoFilter callerInfoFilter() {
-		return new CallerInfoFilter();
+		CallerInfoFilter bean = new CallerInfoFilter();
+		bean.setRemoteAddressResolver(webServer.remoteAddressResolver());
+		return bean;
 	}
 
 	@Managed
