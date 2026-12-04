@@ -36,8 +36,6 @@ import com.braintribe.cfg.LifecycleAware;
 import com.braintribe.cfg.Required;
 import com.braintribe.gm.model.reason.Maybe;
 import com.braintribe.gm.model.reason.Reason;
-import com.braintribe.gm.model.reason.ReasonException;
-import com.braintribe.gm.model.reason.UnsatisfiedMaybeTunneling;
 import com.braintribe.gm.model.reason.essential.InternalError;
 import com.braintribe.logging.Logger;
 import com.braintribe.wire.api.Wire;
@@ -58,6 +56,7 @@ import hiconic.rx.module.api.wire.RxPropertiesContract;
 import hiconic.rx.module.api.wire.SystemPropertiesContract;
 import hiconic.rx.platform.conf.RxPropertyResolver;
 import hiconic.rx.platform.loading.RxModuleAnalysis.RxExportEntry;
+import hiconic.rx.platform.wire.RxWireExceptionHandling;
 
 public class RxModuleLoader implements LifecycleAware, PlatformReflectionContract {
 
@@ -191,6 +190,7 @@ public class RxModuleLoader implements LifecycleAware, PlatformReflectionContrac
 			var artifactReflection = ModuleArtifactReflectionResolver.resolve(rxModule);
 			var moduleReflection = new ModuleReflectionSpace(artifactReflection, rxModule.getClass().getClassLoader());
 			WireContextBuilder<RxModuleContract> contextBuilder = Wire.contextBuilder(rxModule);
+			contextBuilder.exceptionTransformer(RxWireExceptionHandling::transform);
 			contextBuilder.bindContract(ModuleReflectionContract.class, moduleReflection);
 			for (RxExportEntry export : node.exports)
 				if (export.spaceClass != null)
@@ -219,14 +219,7 @@ public class RxModuleLoader implements LifecycleAware, PlatformReflectionContrac
 	}
 
 	static Reason tunneledReason(Throwable throwable) {
-		for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
-			if (cause instanceof UnsatisfiedMaybeTunneling tunneling)
-				return tunneling.whyUnsatisfied();
-			if (cause instanceof ReasonException reasonException)
-				return reasonException.getReason();
-		}
-
-		return null;
+		return RxWireExceptionHandling.reasonFrom(throwable);
 	}
 
 	private static void printWireModule(String wireModule) {

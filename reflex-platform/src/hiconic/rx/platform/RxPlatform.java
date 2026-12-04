@@ -49,7 +49,6 @@ import com.braintribe.gm.config.assembly.model.PackagedResourceIndex;
 import com.braintribe.gm.config.yaml.YamlConfigurations;
 import com.braintribe.gm.config.yaml.index.ClasspathIndex;
 import com.braintribe.gm.model.reason.Reason;
-import com.braintribe.gm.model.reason.ReasonException;
 import com.braintribe.gm.model.reason.UnsatisfiedMaybeTunneling;
 import com.braintribe.logging.level.LogLevelSetup;
 import com.braintribe.ve.impl.StandardEnvironment;
@@ -74,6 +73,7 @@ import hiconic.rx.platform.loading.RxModuleLoader;
 import hiconic.rx.platform.loading.RxPropertiesLoader;
 import hiconic.rx.platform.processing.resource.PackagedArtifact;
 import hiconic.rx.platform.wire.RxPlatformWireModule;
+import hiconic.rx.platform.wire.RxWireExceptionHandling;
 import hiconic.rx.platform.wire.contract.ExtendedRxPlatformContract;
 
 public class RxPlatform implements AutoCloseable {
@@ -289,14 +289,7 @@ public class RxPlatform implements AutoCloseable {
 	}
 
 	static Reason reasonFrom(Throwable throwable) {
-		for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
-			if (cause instanceof UnsatisfiedMaybeTunneling tunneling)
-				return tunneling.whyUnsatisfied();
-			if (cause instanceof ReasonException reasonException)
-				return reasonException.getReason();
-		}
-
-		return null;
+		return RxWireExceptionHandling.reasonFrom(throwable);
 	}
 
 	private void start() {

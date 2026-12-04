@@ -97,6 +97,7 @@ public class RxPlatformWireModule implements WireTerminalModule<RxPlatformContra
 	@Override
 	public void configureContext(WireContextBuilder<?> contextBuilder) {
 		WireTerminalModule.super.configureContext(contextBuilder);
+		contextBuilder.exceptionTransformer(RxWireExceptionHandling::transform);
 		contextBuilder.bindContract(RxPlatformContract.class, RxPlatformSpace.class);
 		contextBuilder.bindContract(ExtendedRxPlatformContract.class, RxPlatformSpace.class);
 		contextBuilder.bindContract(RxApplicationContract.class, RxApplicationSpace.class);

@@ -18,10 +18,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.Test;
 
 import com.braintribe.gm.model.reason.Reason;
+import com.braintribe.gm.model.reason.Maybe;
+import com.braintribe.gm.model.reason.ReasonBoundary;
 import com.braintribe.gm.model.reason.ReasonException;
+import com.braintribe.gm.model.reason.UnsatisfiedMaybeTunneling;
 import com.braintribe.gm.model.reason.essential.IoError;
+import com.braintribe.wire.api.context.InstancePath;
+
+import hiconic.rx.platform.wire.RxWireExceptionHandling;
 
 public class RxPlatformReasonHandlingTest {
+	@Test
+	public void unboundedTunnelingBecomesReasonException() {
+		Reason reason = IoError.create("listener address already in use");
+		Throwable transformed = RxWireExceptionHandling.transform(new UnsatisfiedMaybeTunneling(Maybe.empty(reason)), InstancePath.empty());
+
+		assertThat(transformed).isInstanceOf(ReasonException.class);
+		assertThat(((ReasonException) transformed).getReason()).isSameAs(reason);
+	}
+
+	@Test
+	public void boundedTunnelingRemainsStructural() {
+		Reason reason = IoError.create("listener address already in use");
+		Maybe<Object> result = ReasonBoundary.get(() -> {
+			Throwable tunneling = new UnsatisfiedMaybeTunneling(Maybe.empty(reason));
+			Throwable transformed = RxWireExceptionHandling.transform(tunneling, InstancePath.empty());
+			throw (UnsatisfiedMaybeTunneling) transformed;
+		});
+
+		assertThat(result.isEmpty()).isTrue();
+		assertThat((Reason) result.whyUnsatisfied()).isSameAs(reason);
+	}
 
 	@Test
 	public void extractsReasonWrappedByFrameworkException() {
