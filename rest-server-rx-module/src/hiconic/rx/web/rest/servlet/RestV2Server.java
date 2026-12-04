@@ -24,13 +24,12 @@ import java.util.stream.Collectors;
 import com.braintribe.cfg.Required;
 import com.braintribe.gm.model.reason.Maybe;
 import com.braintribe.gm.model.reason.Reasons;
-import com.braintribe.gm.model.reason.essential.InvalidArgument;
+import com.braintribe.gm.model.reason.essential.NotFound;
+import com.braintribe.gm.model.reason.essential.UnsupportedOperation;
 import com.braintribe.logging.Logger;
 import com.braintribe.model.generic.GenericEntity;
 import com.braintribe.model.generic.reflection.EntityType;
-import com.braintribe.model.generic.reflection.EntityTypes;
 import com.braintribe.model.generic.reflection.EnumType;
-import com.braintribe.model.generic.reflection.GenericModelException;
 import com.braintribe.model.generic.reflection.Property;
 import com.braintribe.model.generic.reflection.ScalarType;
 import com.braintribe.model.processing.meta.cmd.CmdResolver;
@@ -125,7 +124,8 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 			return handler;
 
 		return new PathErrorHandler(marshallerRegistry,
-				Reasons.build(InvalidArgument.T).text("Unsupported method " + method + " for path segment " + url).toMaybe());
+				Reasons.build(UnsupportedOperation.T).text("HTTP method '" + method + "' is not supported for /rest/v2/" + url).toMaybe(),
+				HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 	}
 
 	@Override
@@ -136,7 +136,7 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 		final CrudRequestTarget target;
 
 		if (maybeTarget.isUnsatisfied()) {
-			handler = new PathErrorHandler(marshallerRegistry, maybeTarget);
+			handler = new PathErrorHandler(marshallerRegistry, maybeTarget, HttpServletResponse.SC_NOT_FOUND);
 			target = null;
 		} else {
 			target = maybeTarget.get();
@@ -154,16 +154,14 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 
 	@Override
 	protected boolean fillContext(RestV2EndpointContext<RestV2Endpoint> context) {
-		computeUrlParameters(context);
-
-		if (isSwaggerTarget(context))
+		if (PathErrorHandler.class.isInstance(context.getHandler()))
 			return true;
+
+		validatePath(context);
+		computeUrlParameters(context);
 
 		checkAccess(context);
 		computeEntityType(context);
-
-		if (isSwaggerTarget(context))
-			return true;
 
 		computeEntityIdIfNecessary(context);
 		computePropertyIfNecessary(context);
@@ -171,9 +169,25 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 		return true;
 	}
 
-	private boolean isSwaggerTarget(RestV2EndpointContext<RestV2Endpoint> context) {
-		return context.getTarget() == CrudRequestTarget.SWAGGER || context.getTarget() == CrudRequestTarget.EXPORT_SWAGGER
-				|| context.getTarget() == CrudRequestTarget.EXPORT_SWAGGER_PROPERTIES || context.getTarget() == CrudRequestTarget.SWAGGER_PROPERTIES;
+	private void validatePath(RestV2EndpointContext<RestV2Endpoint> context) {
+		String path = getPathInfo(context.getRequest());
+		int segmentCount = path == null || path.isBlank() ? 0 : path.split("/").length;
+
+		switch (context.getTarget()) {
+			case ENTITY:
+				if (segmentCount < 3 || segmentCount > 5)
+					HttpExceptions.badRequest(
+							"Expected /rest/v2/entities/{accessId}/{entityType}[/{entityId}[/{partition}]], but got /rest/v2/%s", path);
+				break;
+			case PROPERTY:
+				if (segmentCount < 5 || segmentCount > 6)
+					HttpExceptions.badRequest(
+							"Expected /rest/v2/properties/{accessId}/{entityType}/{entityId}[/{partition}]/{property}, but got /rest/v2/%s",
+							path);
+				break;
+			default:
+				HttpExceptions.notFound("Unsupported REST resource path /rest/v2/%s", path);
+		}
 	}
 
 	private void computeUrlParameters(RestV2EndpointContext<RestV2Endpoint> context) {
@@ -213,59 +227,43 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 
 	private void checkAccess(RestV2EndpointContext<RestV2Endpoint> context) {
 		DdraUrlPathParameters parameters = context.getParameters();
-		if (parameters.getAccessId() == null) {
-			resolveTargetForSwagger(context);
-			return;
-		}
+		if (parameters.getAccessId() == null)
+			HttpExceptions.badRequest("Missing accessId in REST resource path");
 
 		if (!accessDomains.hasDomain(parameters.getAccessId()))
-			HttpExceptions.notFound("No access with accessId " + parameters.getAccessId() + " deployed");
-	}
-
-	private void resolveTargetForSwagger(RestV2EndpointContext<RestV2Endpoint> context) {
-		if (context.getTarget() == CrudRequestTarget.ENTITY)
-			context.setTarget(CrudRequestTarget.SWAGGER);
-		else if (context.getTarget() == CrudRequestTarget.PROPERTY)
-			context.setTarget(CrudRequestTarget.SWAGGER_PROPERTIES);
+			HttpExceptions.notFound("No access with accessId '%s' is deployed", parameters.getAccessId());
 	}
 
 	private void computeEntityType(RestV2EndpointContext<RestV2Endpoint> context) {
 		DdraUrlPathParameters parameters = context.getParameters();
 		String typeSignature = parameters.getTypeSignature();
 
-		if (typeSignature == null) {
-			resolveTargetForSwagger(context);
-			return;
-		}
+		if (typeSignature == null)
+			HttpExceptions.badRequest("Missing entity type in REST resource path");
 
-		if (typeSignature.contains(".")) {
-			try {
-				context.setEntityType(EntityTypes.get(typeSignature));
-			} catch (GenericModelException e) {
-				HttpExceptions.notFound("Entity type %s not found.", typeSignature);
-			}
-		} else {
-			context.setEntityType(getBySimpleName(parameters));
-		}
+		context.setEntityType(getEntityType(parameters));
 	}
 
-	private EntityType<?> getBySimpleName(DdraUrlPathParameters parameters) {
+	private EntityType<?> getEntityType(DdraUrlPathParameters parameters) {
 		AccessDomain accessDomain = accessDomains.byId(parameters.getAccessId());
 
 		ConfiguredModel dataModel = accessDomain.configuredDataModel();
 		CmdResolver cmdResolver = dataModel.contextCmdResolver();
 
-		String suffix = "." + parameters.getTypeSignature();
-		List<EntityType<?>> types = cmdResolver.getModelOracle().getTypes().onlyEntities().filter(type -> type.getTypeSignature().endsWith(suffix))
+		String requestedType = parameters.getTypeSignature();
+		boolean qualified = requestedType.contains(".");
+		String suffix = "." + requestedType;
+		List<EntityType<?>> types = cmdResolver.getModelOracle().getTypes().onlyEntities()
+				.filter(type -> qualified ? type.getTypeSignature().equals(requestedType) : type.getTypeSignature().endsWith(suffix))
 				.<EntityType<?>> asTypes().collect(Collectors.toList());
 
 		if (types.isEmpty()) {
-			HttpExceptions.notFound("Cannot find entity type with simple name %s in model %s", parameters.getTypeSignature(),
-					dataModel.name());
+			HttpExceptions.notFound("Cannot find entity type '%s' in the data model of access '%s'", requestedType,
+					parameters.getAccessId());
 		}
 		if (types.size() > 1) {
 			HttpExceptions.badRequest("Found multiple (at least 2) entities with simple name %s in access %s: %s and %s",
-					parameters.getTypeSignature(), parameters.getAccessId(), types.get(0).getTypeSignature(), types.get(1).getTypeSignature());
+					requestedType, parameters.getAccessId(), types.get(0).getTypeSignature(), types.get(1).getTypeSignature());
 		}
 
 		return types.get(0);
@@ -287,7 +285,11 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 
 	private ScalarType getIdType(RestV2EndpointContext<RestV2Endpoint> context) {
 		CmdResolver cmdResolver = accessDomains.byId(context.getParameters().getAccessId()).configuredDataModel().contextCmdResolver();
-		return cmdResolver.getIdType(context.getEntityType().getTypeSignature());
+		ScalarType idType = cmdResolver.getIdType(context.getEntityType().getTypeSignature());
+		if (idType == null)
+			HttpExceptions.internalServerError("No identifier type is configured for entity type %s",
+					context.getEntityType().getTypeSignature());
+		return idType;
 	}
 
 	private void computePropertyIfNecessary(RestV2EndpointContext<RestV2Endpoint> context) {
@@ -318,9 +320,8 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 	private Maybe<CrudRequestTarget> getRequestTarget(HttpServletRequest request) {
 		String path = getPathInfo(request);
 
-		if (path == null) {
-			path = ENTITIES_BASE_PATH;
-		}
+		if (path == null || path.isBlank())
+			return Reasons.build(NotFound.T).text("Expected a REST resource path below /rest/v2 (entities or properties)").toMaybe();
 
 		int index = path.indexOf('/');
 
@@ -345,8 +346,8 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 		if (target != null)
 			return Maybe.complete(target);
 
-		return Reasons.build(InvalidArgument.T) //
-				.text("Expected URL path of the form entities/... or properties/... but got: " + path) //
+		return Reasons.build(NotFound.T) //
+				.text("No REST resource exists at /rest/v2/" + path) //
 				.toMaybe();
 	}
 
@@ -359,28 +360,38 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 	}
 
 	private Object parse(ScalarType type, String encodedValue) {
-		switch (type.getTypeCode()) {
-			case booleanType:
-				return Boolean.parseBoolean(encodedValue);
-			case dateType:
-				return HttpRequestEntityDecoderUtils.parseDate(encodedValue);
-			case decimalType:
-				return new BigDecimal(encodedValue);
-			case doubleType:
-				return Double.parseDouble(encodedValue);
-			case stringType:
-				return encodedValue;
-			case floatType:
-				return Float.parseFloat(encodedValue);
-			case integerType:
-				return Integer.parseInt(encodedValue);
-			case longType:
-				return Long.parseLong(encodedValue);
-			case enumType:
-				return ((EnumType<?>) type).getEnumValue(encodedValue);
-			default:
-				HttpExceptions.badRequest("Unsupported ID type %s", type.getTypeName());
-				return null;
+		try {
+			switch (type.getTypeCode()) {
+				case booleanType:
+					if (!"true".equalsIgnoreCase(encodedValue) && !"false".equalsIgnoreCase(encodedValue))
+						HttpExceptions.badRequest("Invalid boolean entity id '%s'", encodedValue);
+					return Boolean.valueOf(encodedValue);
+				case dateType:
+					return HttpRequestEntityDecoderUtils.parseDate(encodedValue);
+				case decimalType:
+					return new BigDecimal(encodedValue);
+				case doubleType:
+					return Double.valueOf(encodedValue);
+				case stringType:
+					return encodedValue;
+				case floatType:
+					return Float.valueOf(encodedValue);
+				case integerType:
+					return Integer.valueOf(encodedValue);
+				case longType:
+					return Long.valueOf(encodedValue);
+				case enumType:
+					Object enumValue = ((EnumType<?>) type).findEnumValue(encodedValue);
+					if (enumValue == null)
+						HttpExceptions.badRequest("Invalid %s entity id '%s'", type.getTypeName(), encodedValue);
+					return enumValue;
+				default:
+					HttpExceptions.badRequest("Unsupported ID type %s", type.getTypeName());
+					return null;
+			}
+		} catch (NumberFormatException e) {
+			HttpExceptions.badRequest("Invalid %s entity id '%s'", type.getTypeName(), encodedValue);
+			return null;
 		}
 	}
 

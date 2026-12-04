@@ -23,11 +23,13 @@ import hiconic.rx.web.rest.servlet.RestV2EndpointContext;
 import hiconic.rx.webapi.endpoints.v2.DdraErrorEndpoint;
 
 public class PathErrorHandler extends AbstractRestV2Handler<DdraErrorEndpoint> {
-	private Maybe<?> maybe;
+	private final Maybe<?> maybe;
+	private final int statusCode;
 	
-	public PathErrorHandler(MarshallerRegistry marshallerRegistry, Maybe<?> maybe) {
+	public PathErrorHandler(MarshallerRegistry marshallerRegistry, Maybe<?> maybe, int statusCode) {
 		super();
 		this.maybe = maybe;
+		this.statusCode = statusCode;
 		this.marshallerRegistry = marshallerRegistry;
 	}
 
@@ -41,7 +43,7 @@ public class PathErrorHandler extends AbstractRestV2Handler<DdraErrorEndpoint> {
 		
 		decode(context);
 		Unsatisfied unsatisfied = Unsatisfied.from(maybe);
-		context.setForceResponseCode(400);
+		context.setForceResponseCode(statusCode);
 		writeResponse(context, unsatisfied, true);
 	}
 }

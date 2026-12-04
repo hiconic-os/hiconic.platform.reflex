@@ -14,6 +14,14 @@
 package dev.hiconic.servlet.decoder.api;
 
 import com.braintribe.exception.HttpException;
+import com.braintribe.exception.LogPreferences;
+import com.braintribe.gm.model.reason.Maybe;
+import com.braintribe.gm.model.reason.Reason;
+import com.braintribe.gm.model.reason.essential.InvalidArgument;
+import com.braintribe.gm.model.reason.essential.NotFound;
+import com.braintribe.gm.model.reason.essential.UnsupportedOperation;
+import com.braintribe.logging.Logger.LogLevel;
+import com.braintribe.model.service.api.result.Unsatisfied;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -56,7 +64,35 @@ public class HttpExceptions {
 	}
 
 	public static void httpException(int code, String message, Object... params) {
-		throw new HttpException(code, String.format(message, params));
+		String formattedMessage = String.format(message, params);
+		HttpException exception = new HttpException(code, formattedMessage);
+		Reason reason = clientReason(code, formattedMessage);
+		if (reason != null) {
+			exception.setLogPreferences(new LogPreferences(LogLevel.INFO, false, LogLevel.TRACE));
+			exception.withPayload(Unsatisfied.from(Maybe.empty(reason)));
+		}
+		throw exception;
+	}
+
+	/**
+	 * Converts anticipated client-side HTTP failures into modeled responses. Server errors deliberately keep the
+	 * standard exception response so implementation details are not exposed through an unfiltered reason payload.
+	 */
+	private static Reason clientReason(int code, String message) {
+		switch (code) {
+			case HttpServletResponse.SC_NOT_FOUND:
+				return NotFound.create(message);
+			case HttpServletResponse.SC_METHOD_NOT_ALLOWED:
+			case HttpServletResponse.SC_NOT_IMPLEMENTED:
+				return UnsupportedOperation.create(message);
+			case HttpServletResponse.SC_BAD_REQUEST:
+			case HttpServletResponse.SC_NOT_ACCEPTABLE:
+			case HttpServletResponse.SC_PRECONDITION_FAILED:
+			case HttpServletResponse.SC_EXPECTATION_FAILED:
+				return InvalidArgument.create(message);
+			default:
+				return null;
+		}
 	}
 
 	/* Source-compatible aliases for code written against the short-lived RX naming. Runtime

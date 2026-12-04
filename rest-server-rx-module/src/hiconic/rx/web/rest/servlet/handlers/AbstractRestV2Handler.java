@@ -27,7 +27,20 @@ import com.braintribe.codec.marshaller.api.GmDeserializationOptions;
 import com.braintribe.codec.marshaller.api.MarshallException;
 import com.braintribe.codec.marshaller.api.Marshaller;
 import com.braintribe.codec.marshaller.api.MarshallerRegistry;
+import com.braintribe.exception.HttpException;
+import com.braintribe.exception.LogPreferences;
+import com.braintribe.gm.model.reason.Maybe;
+import com.braintribe.gm.model.reason.Reason;
+import com.braintribe.gm.model.reason.essential.AlreadyExists;
+import com.braintribe.gm.model.reason.essential.InvalidArgument;
+import com.braintribe.gm.model.reason.essential.NotFound;
+import com.braintribe.gm.model.reason.essential.ParseError;
+import com.braintribe.gm.model.reason.essential.UnsupportedOperation;
+import com.braintribe.gm.model.security.reason.AuthenticationFailure;
+import com.braintribe.gm.model.security.reason.Forbidden;
+import com.braintribe.gm.model.security.reason.SecurityReason;
 import com.braintribe.logging.Logger;
+import com.braintribe.logging.Logger.LogLevel;
 import com.braintribe.model.accessapi.ManipulationRequest;
 import com.braintribe.model.generic.GenericEntity;
 import com.braintribe.model.generic.eval.Evaluator;
@@ -40,6 +53,7 @@ import com.braintribe.model.generic.value.EntityReferenceType;
 import com.braintribe.model.generic.value.PersistentEntityReference;
 import com.braintribe.model.processing.session.api.managed.NotFoundException;
 import com.braintribe.model.service.api.ServiceRequest;
+import com.braintribe.model.service.api.result.Unsatisfied;
 import com.braintribe.utils.ThrowableTools;
 
 import dev.hiconic.servlet.decoder.api.HttpExceptions;
@@ -169,7 +183,10 @@ public abstract class AbstractRestV2Handler<E extends RestV2Endpoint> implements
 
 	protected <T> T evaluateServiceRequest(ServiceRequest service, boolean throw404OnNotFound) {
 		try {
-			return DdraEndpointsUtils.evaluateServiceRequest(evaluator, service);
+			Maybe<T> result = (Maybe<T>) service.eval(evaluator).getReasoned();
+			if (result.isUnsatisfied())
+				throw reasonedHttpException(result);
+			return result.get();
 		} catch (RuntimeException e) {
 			if (throw404OnNotFound) {
 				NotFoundException notFound = ThrowableTools.searchCause(e, NotFoundException.class);
@@ -179,6 +196,29 @@ public abstract class AbstractRestV2Handler<E extends RestV2Endpoint> implements
 			}
 			throw e;
 		}
+	}
+
+	private HttpException reasonedHttpException(Maybe<?> result) {
+		Reason reason = result.whyUnsatisfied();
+		HttpException exception = new HttpException(statusCode(result), reason.asString());
+		exception.setLogPreferences(new LogPreferences(LogLevel.INFO, false, LogLevel.TRACE));
+		exception.withPayload(Unsatisfied.from(result));
+		return exception;
+	}
+
+	private int statusCode(Maybe<?> result) {
+		if (result.isUnsatisfiedBy(Forbidden.T))
+			return HttpServletResponse.SC_FORBIDDEN;
+		if (result.isUnsatisfiedBy(AuthenticationFailure.T) || result.isUnsatisfiedBy(SecurityReason.T))
+			return HttpServletResponse.SC_UNAUTHORIZED;
+		if (result.isUnsatisfiedBy(NotFound.T))
+			return HttpServletResponse.SC_NOT_FOUND;
+		if (result.isUnsatisfiedBy(AlreadyExists.T))
+			return HttpServletResponse.SC_CONFLICT;
+		if (result.isUnsatisfiedBy(InvalidArgument.T) || result.isUnsatisfiedBy(ParseError.T)
+				|| result.isUnsatisfiedBy(UnsupportedOperation.T))
+			return HttpServletResponse.SC_BAD_REQUEST;
+		return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
 	}
 
 	public static Set<EntityReference> referencesForEntities(List<GenericEntity> entities) {

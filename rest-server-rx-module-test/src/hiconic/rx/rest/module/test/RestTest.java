@@ -31,6 +31,7 @@ import hiconic.rx.test.common.AbstractRxTest;
 import hiconic.rx.web.server.api.WebServerContract;
 
 public class RestTest extends AbstractRxTest {
+	private final HttpClient httpClient = HttpClient.newHttpClient();
 	
 	private int getPort() {
 		WebServerContract webServer = platform.getWireContext().contract(WebServerContract.class);
@@ -41,7 +42,6 @@ public class RestTest extends AbstractRxTest {
 	public void testGet() throws Exception {
 		generateData();
 		
-		HttpClient httpClient = HttpClient.newBuilder().build();
 		URI uri = URI.create("http://localhost:" + getPort() + "/rest/v2/entities/main-access/Person");
 		HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
 		HttpResponse<String> response = httpClient.send(request, BodyHandlers.ofString());
@@ -55,6 +55,44 @@ public class RestTest extends AbstractRxTest {
 		;
 
 		// System.out.println(body);
+	}
+
+	@Test
+	public void malformedPathsReturnModeledClientErrors() throws Exception {
+		assertReason("/rest/v2", 404, "com.braintribe.gm.model.reason.essential.NotFound");
+		assertReason("/rest/v2/entities", 400, "com.braintribe.gm.model.reason.essential.InvalidArgument");
+		assertReason("/rest/v2/entities/missing-access/Person", 404, "com.braintribe.gm.model.reason.essential.NotFound");
+		assertReason("/rest/v2/entities/main-access/Missing", 404, "com.braintribe.gm.model.reason.essential.NotFound");
+		assertReason("/rest/v2/entities/main-access/Person/1/partition/extra", 400,
+				"com.braintribe.gm.model.reason.essential.InvalidArgument");
+		assertReason("/rest/v2/properties/main-access/Person", 400,
+				"com.braintribe.gm.model.reason.essential.InvalidArgument");
+	}
+
+	@Test
+	public void unsupportedMethodReturnsModeled405() throws Exception {
+		HttpRequest request = request("/rest/v2/entities/main-access/Person")
+				.method("PURGE", HttpRequest.BodyPublishers.noBody())
+				.build();
+		HttpResponse<String> response = httpClient.send(request, BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).isEqualTo(405);
+		assertThat(response.body())
+				.contains("com.braintribe.model.service.api.result.Unsatisfied")
+				.contains("com.braintribe.gm.model.reason.essential.UnsupportedOperation");
+	}
+
+	private void assertReason(String path, int statusCode, String reasonType) throws Exception {
+		HttpResponse<String> response = httpClient.send(request(path).GET().build(), BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).as(path).isEqualTo(statusCode);
+		assertThat(response.body()).as(path)
+				.contains("com.braintribe.model.service.api.result.Unsatisfied")
+				.contains(reasonType);
+	}
+
+	private HttpRequest.Builder request(String path) {
+		return HttpRequest.newBuilder(URI.create("http://localhost:" + getPort() + path));
 	}
 	
 	private void generateData() {
