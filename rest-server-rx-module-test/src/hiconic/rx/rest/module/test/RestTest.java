@@ -59,7 +59,6 @@ public class RestTest extends AbstractRxTest {
 
 	@Test
 	public void malformedPathsReturnModeledClientErrors() throws Exception {
-		assertReason("/rest/v2", 404, "com.braintribe.gm.model.reason.essential.NotFound");
 		assertReason("/rest/v2/entities", 400, "com.braintribe.gm.model.reason.essential.InvalidArgument");
 		assertReason("/rest/v2/entities/missing-access/Person", 404, "com.braintribe.gm.model.reason.essential.NotFound");
 		assertReason("/rest/v2/entities/main-access/Missing", 404, "com.braintribe.gm.model.reason.essential.NotFound");
@@ -70,6 +69,30 @@ public class RestTest extends AbstractRxTest {
 	}
 
 	@Test
+	public void apiRootIsAvailableWithoutARepresentation() throws Exception {
+		HttpResponse<String> getResponse = httpClient.send(request("/rest/v2").GET().build(), BodyHandlers.ofString());
+		assertThat(getResponse.statusCode()).isEqualTo(204);
+		assertThat(getResponse.body()).isEmpty();
+
+		HttpResponse<String> headResponse = httpClient.send(request("/rest/v2").method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+				BodyHandlers.ofString());
+		assertThat(headResponse.statusCode()).isEqualTo(204);
+		assertThat(headResponse.body()).isEmpty();
+	}
+
+	@Test
+	public void unsupportedRootMethodReturnsModeled405WithAllowHeader() throws Exception {
+		HttpResponse<String> response = httpClient.send(request("/rest/v2").POST(HttpRequest.BodyPublishers.noBody()).build(),
+				BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).isEqualTo(405);
+		assertThat(response.headers().firstValue("Allow")).hasValue("GET, HEAD");
+		assertThat(response.body())
+				.contains("com.braintribe.model.service.api.result.Unsatisfied")
+				.contains("com.braintribe.gm.model.reason.essential.UnsupportedOperation");
+	}
+
+	@Test
 	public void unsupportedMethodReturnsModeled405() throws Exception {
 		HttpRequest request = request("/rest/v2/entities/main-access/Person")
 				.method("PURGE", HttpRequest.BodyPublishers.noBody())
@@ -77,6 +100,7 @@ public class RestTest extends AbstractRxTest {
 		HttpResponse<String> response = httpClient.send(request, BodyHandlers.ofString());
 
 		assertThat(response.statusCode()).isEqualTo(405);
+		assertThat(response.headers().firstValue("Allow")).isPresent();
 		assertThat(response.body())
 				.contains("com.braintribe.model.service.api.result.Unsatisfied")
 				.contains("com.braintribe.gm.model.reason.essential.UnsupportedOperation");

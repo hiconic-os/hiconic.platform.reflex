@@ -14,6 +14,7 @@
 package hiconic.rx.web.rest.servlet.handlers;
 
 import java.io.IOException;
+import java.util.List;
 
 import com.braintribe.codec.marshaller.api.MarshallerRegistry;
 import com.braintribe.gm.model.reason.Maybe;
@@ -25,11 +26,17 @@ import hiconic.rx.webapi.endpoints.v2.DdraErrorEndpoint;
 public class PathErrorHandler extends AbstractRestV2Handler<DdraErrorEndpoint> {
 	private final Maybe<?> maybe;
 	private final int statusCode;
+	private final List<String> allowedMethods;
 	
 	public PathErrorHandler(MarshallerRegistry marshallerRegistry, Maybe<?> maybe, int statusCode) {
+		this(marshallerRegistry, maybe, statusCode, List.of());
+	}
+
+	public PathErrorHandler(MarshallerRegistry marshallerRegistry, Maybe<?> maybe, int statusCode, List<String> allowedMethods) {
 		super();
 		this.maybe = maybe;
 		this.statusCode = statusCode;
+		this.allowedMethods = allowedMethods;
 		this.marshallerRegistry = marshallerRegistry;
 	}
 
@@ -40,7 +47,9 @@ public class PathErrorHandler extends AbstractRestV2Handler<DdraErrorEndpoint> {
 	
 	@Override
 	public void handle(RestV2EndpointContext<DdraErrorEndpoint> context) throws IOException {
-		
+		if (!allowedMethods.isEmpty())
+			context.getResponse().setHeader("Allow", String.join(", ", allowedMethods));
+
 		decode(context);
 		Unsatisfied unsatisfied = Unsatisfied.from(maybe);
 		context.setForceResponseCode(statusCode);

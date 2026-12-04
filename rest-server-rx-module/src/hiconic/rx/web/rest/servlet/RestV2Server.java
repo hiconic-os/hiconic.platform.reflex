@@ -42,6 +42,7 @@ import hiconic.rx.access.module.api.AccessDomains;
 import hiconic.rx.module.api.service.ConfiguredModel;
 import hiconic.rx.web.rest.servlet.handlers.PathErrorHandler;
 import hiconic.rx.web.rest.servlet.handlers.RestV2Handler;
+import hiconic.rx.web.rest.servlet.handlers.RestV2RootHandler;
 import hiconic.rx.webapi.endpoints.v2.DdraUrlPathParameters;
 import hiconic.rx.webapi.endpoints.v2.RestV2Endpoint;
 import jakarta.servlet.http.HttpServletRequest;
@@ -123,26 +124,44 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 		if (handler != null)
 			return handler;
 
+		List<String> allowedMethods = handlers.keySet().stream() //
+				.filter(key -> key.path().equals(url)) //
+				.map(RestHandlerKey::method) //
+				.sorted() //
+				.collect(Collectors.toList());
+
 		return new PathErrorHandler(marshallerRegistry,
 				Reasons.build(UnsupportedOperation.T).text("HTTP method '" + method + "' is not supported for /rest/v2/" + url).toMaybe(),
-				HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+				HttpServletResponse.SC_METHOD_NOT_ALLOWED, allowedMethods);
+	}
+
+	private RestV2Handler<? extends RestV2Endpoint> getRootHandler(String method) {
+		if ("GET".equals(method) || "HEAD".equals(method))
+			return new RestV2RootHandler();
+
+		return new PathErrorHandler(marshallerRegistry,
+				Reasons.build(UnsupportedOperation.T).text("HTTP method '" + method + "' is not supported for /rest/v2").toMaybe(),
+				HttpServletResponse.SC_METHOD_NOT_ALLOWED, List.of("GET", "HEAD"));
 	}
 
 	@Override
 	protected RestV2EndpointContext<RestV2Endpoint> createContext(HttpServletRequest request, HttpServletResponse response) {
-		Maybe<CrudRequestTarget> maybeTarget = getRequestTarget(request);
-
 		final RestV2Handler<? extends RestV2Endpoint> handler;
 		final CrudRequestTarget target;
+		String path = getPathInfo(request);
 
-		if (maybeTarget.isUnsatisfied()) {
-			handler = new PathErrorHandler(marshallerRegistry, maybeTarget, HttpServletResponse.SC_NOT_FOUND);
+		if (path == null || path.isBlank()) {
+			handler = getRootHandler(request.getMethod());
 			target = null;
 		} else {
-			target = maybeTarget.get();
-			String url = target.getUrl();
-			String method = request.getMethod();
-			handler = getHandler(url, method);
+			Maybe<CrudRequestTarget> maybeTarget = getRequestTarget(request);
+			if (maybeTarget.isUnsatisfied()) {
+				handler = new PathErrorHandler(marshallerRegistry, maybeTarget, HttpServletResponse.SC_NOT_FOUND);
+				target = null;
+			} else {
+				target = maybeTarget.get();
+				handler = getHandler(target.getUrl(), request.getMethod());
+			}
 		}
 
 		RestV2EndpointContext<RestV2Endpoint> context = (RestV2EndpointContext<RestV2Endpoint>) handler.createContext(request, response);
@@ -154,7 +173,7 @@ public class RestV2Server extends AbstractDdraRestServlet<RestV2EndpointContext<
 
 	@Override
 	protected boolean fillContext(RestV2EndpointContext<RestV2Endpoint> context) {
-		if (PathErrorHandler.class.isInstance(context.getHandler()))
+		if (PathErrorHandler.class.isInstance(context.getHandler()) || RestV2RootHandler.class.isInstance(context.getHandler()))
 			return true;
 
 		validatePath(context);
