@@ -29,6 +29,7 @@ import com.braintribe.model.processing.service.commons.StandardServiceRequestCon
 import com.braintribe.model.resource.Resource;
 import com.braintribe.model.service.api.InstanceId;
 import com.braintribe.model.service.api.MulticastRequest;
+import com.braintribe.model.service.api.NoRequestSummary;
 import com.braintribe.model.service.api.ServiceRequest;
 import com.braintribe.model.service.api.UnicastRequest;
 import com.braintribe.model.service.api.result.MulticastResponse;
@@ -129,6 +130,7 @@ public class LogReflectionProcessorClusterTest {
 
 		assertThat(dispatched.get().getAddressee().stringify()).isEqualTo("logs-app@<undefined>");
 		assertThat(dispatched.get().getServiceRequest()).isInstanceOf(QueryLocalLogRecords.class);
+		assertThat(dispatched.get().getServiceRequest()).isInstanceOf(NoRequestSummary.class);
 		assertThat(result.getRecords()).extracting(LogRecord::getMessage).containsExactly("earlier", "later");
 		assertThat(LogClusterSupport.decodeCursor(result.getNextCursor()))
 				.containsEntry("logs-app@node-1", "c1")
