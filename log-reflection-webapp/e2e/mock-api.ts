@@ -69,6 +69,7 @@ class MockLogReflectionApi implements LogReflectionClient {
   async streams(_target: TargetSelection) {
     return {
       streams: [
+        { streamId: "structured-live", displayName: "Live", kind: "STRUCTURED_LIVE", format: "STRUCTURED_EVENT", parsingQuality: "EXACT", segments: [] },
         stream("application", "Application log", "application.log"),
         stream("security", "Security log", "security.log")
       ],
@@ -219,6 +220,18 @@ class MockLogReflectionApi implements LogReflectionClient {
     const values = typeof messages === "string" ? [messages] : messages;
     const records = values.map(message => this.record(streamId, message));
     pending.resolve(page(streamId, records, this.sequence));
+    return true;
+  }
+
+  emitThrowable(streamId: string, message: string, throwable: string) {
+    const queue = this.pending.get(streamId);
+    const pending = queue?.shift();
+    if (!pending)
+      return false;
+    const record = this.record(streamId, message);
+    record.throwable = throwable;
+    record.rawText = `${record.rawText}${throwable}`;
+    pending.resolve(page(streamId, [record], this.sequence));
     return true;
   }
 

@@ -210,6 +210,10 @@ button { border: 0; cursor: pointer; }
 .detail-heading button:hover { color: #fff; background: #243141; }
 .detail-content pre { margin: 0; color: #eef2f7; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-content pre.throwable { color: #ff9ba7; }
+.raw-record { margin-top: 20px; }
+.raw-record summary { width: fit-content; color: #7f8b9a; cursor: pointer; font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+.raw-record summary:hover { color: #eef2f7; }
+.raw-record pre { margin-top: 8px; }
 .detail-content pre.raw { color: #aeb8c5; }
 .empty { padding: 28px 15px; color: var(--muted); text-align: center; font-size: 11px; }
 .empty.records { padding-top: 90px; }

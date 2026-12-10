@@ -13,6 +13,7 @@ export type TabExportColumnKey =
   | "thread"
   | "source"
   | "message"
+  | "throwable"
   | "properties"
   | "raw";
 
@@ -102,6 +103,7 @@ function jsonValue(record: LogRecord, column: TabExportColumnKey): unknown {
     case "thread": return record.threadName ?? null;
     case "source": return sourceLocation(record);
     case "message": return record.message ?? null;
+    case "throwable": return record.throwable ?? null;
     case "properties": return Object.fromEntries(mapEntries(record.properties));
     case "raw": return record.rawText ?? null;
   }

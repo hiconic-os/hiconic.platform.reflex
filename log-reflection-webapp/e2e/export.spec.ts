@@ -50,6 +50,7 @@ test("exports one selected-column JSON object per physical line", async ({ page 
   expect(lines).toHaveLength(2);
   expect(records[0].message).toBe("first line\nsecond <&>");
   expect(records[0].logger).toBe("test.application");
+  expect(records[0]).toHaveProperty("throwable", null);
   expect(records[0]).not.toHaveProperty("node");
 });
 
@@ -58,7 +59,7 @@ test("exports an Excel-compatible XML table without losing multiline text", asyn
 
   expect(download.suggestedFilename()).toBe("application-log_merged_view.xml");
   expect(content).toContain("<?mso-application progid=\"Excel.Sheet\"?>");
-  expect(content).toContain("ss:ExpandedColumnCount=\"4\"");
+  expect(content).toContain("ss:ExpandedColumnCount=\"5\"");
   expect(content).toContain("ss:ExpandedRowCount=\"3\"");
   expect(content).toContain("ss:Type=\"DateTime\"");
   expect(content).toContain("first line\nsecond &lt;&amp;&gt;");

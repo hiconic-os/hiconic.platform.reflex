@@ -28,6 +28,20 @@ test.beforeEach(async ({ page }) => {
   await expect(streamButton(page, "Application log")).toBeVisible();
 });
 
+test("starts tailing automatically when Live opens and keeps an explicit pause", async ({ page }) => {
+  await openStream(page, "Live");
+  await expect(tailButton(page)).toContainText("Tailing");
+  await expect.poll(() => page.evaluate(() => window.logReflectionTestApi.pendingCount("structured-live"))).toBe(1);
+  await emit(page, "structured-live", "new live event");
+  await expect(page.getByText("new live event", { exact: true })).toBeVisible();
+
+  await tailButton(page).click();
+  await expect(tailButton(page)).toContainText("Tail");
+  await openStream(page, "Application log");
+  await tab(page, "Live").click();
+  await expect(tailButton(page)).toContainText("Tail");
+});
+
 test("uses the node selector as a legend and renders compact node aliases", async ({ page }) => {
   const nodeSelector = page.locator(".scope-panel label").filter({ hasText: "Node" }).locator("select");
   await expect(nodeSelector.locator("option[value='node-a']")).toHaveText("#1 · node-a");
@@ -39,6 +53,21 @@ test("uses the node selector as a legend and renders compact node aliases", asyn
   const nodeCell = page.locator(".log-row .node").first();
   await expect(nodeCell).toHaveText("#1");
   await expect(nodeCell).toHaveAttribute("title", "node-a");
+});
+
+test("shows a parsed throwable separately from the raw file record", async ({ page }) => {
+  await openStream(page, "Application log");
+  await startTail(page, "application");
+  await page.evaluate(() => window.logReflectionTestApi.emitThrowable(
+    "application", "Error while exporting claims: null", "java.lang.NullPointerException: null\n\tat test.Job.run(Job.java:42)"));
+
+  await expect(page.locator(".log-header")).toContainText("Throwable");
+  await expect(page.locator(".log-row .throwable")).toHaveText("java.lang.NullPointerException: null");
+  await page.locator(".log-row").click();
+  await expect(page.locator(".record-detail pre.throwable")).toContainText("Job.java:42");
+  await expect(page.locator(".record-detail .raw-record")).not.toHaveAttribute("open");
+  await page.locator(".record-detail .raw-record summary").click();
+  await expect(page.locator(".record-detail pre.raw")).toContainText("Error while exporting claims: null");
 });
 
 test("keeps a tail alive while switching tabs", async ({ page }) => {

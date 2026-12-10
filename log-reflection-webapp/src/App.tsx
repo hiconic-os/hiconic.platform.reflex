@@ -81,6 +81,7 @@ const columns: readonly ColumnDefinition[] = [
   { key: "thread", label: "Thread", width: "170px" },
   { key: "source", label: "Source", width: "220px" },
   { key: "message", label: "Message", width: "minmax(280px, 1fr)" },
+  { key: "throwable", label: "Throwable", width: "280px" },
   { key: "node", label: "Node", width: "110px" },
   { key: "properties", label: "Properties", width: "260px" },
   { key: "raw", label: "Raw text", width: "minmax(280px, 1fr)" }
@@ -116,7 +117,7 @@ export function App(props: AppProps) {
   const [tabs, setTabs] = createSignal<Tab[]>([]);
   const [activeTabId, setActiveTabId] = createSignal<string>();
   const [selectedRecord, setSelectedRecord] = createSignal<LogRecord>();
-  const [visibleColumns, setVisibleColumns] = createSignal<ColumnKey[]>(["timestamp", "level", "node", "logger", "message"]);
+  const [visibleColumns, setVisibleColumns] = createSignal<ColumnKey[]>(["timestamp", "level", "node", "logger", "message", "throwable"]);
   const [viewMode, setViewMode] = createSignal<ViewMode>("structured");
   const [bundleOpen, setBundleOpen] = createSignal(false);
   const [bundleApplication, setBundleApplication] = createSignal("");
@@ -406,6 +407,7 @@ export function App(props: AppProps) {
       activateTab(id);
       return;
     }
+    const tailOnOpen = enumName(stream.kind) === "STRUCTURED_LIVE";
     const tab: StreamTab = {
       kind: "stream",
       id,
@@ -414,7 +416,7 @@ export function App(props: AppProps) {
       records: [],
       moreBefore: false,
       continuityGaps: {},
-      tailing: false,
+      tailing: tailOnOpen,
       filter: newDefaultFilter(),
       filterRevision: 0,
       includeRotated: false,
@@ -423,7 +425,12 @@ export function App(props: AppProps) {
     };
     setTabs(current => [...current, tab]);
     activateTab(id);
-    await loadRecords(tab, "replace");
+    const generation = tailOnOpen ? nextTailGeneration(id) : undefined;
+    const outcome = await loadRecords(tab, "replace");
+    if (generation !== undefined && generation === tailGenerations.get(id) && streamTabById(id)?.tailing) {
+      if (outcome === "failed") stopTail(id);
+      else void runTail(id, generation);
+    }
   }
 
   function activateTab(id: string | undefined) {
@@ -560,24 +567,28 @@ export function App(props: AppProps) {
       return;
     updateStreamTab(tab.id, current => ({ ...current, followTail: true }));
     requestAnimationFrame(() => scrollToLatest(true));
-    while (!disposed && generation === tailGenerations.get(tab.id)) {
+    await runTail(tab.id, generation);
+  }
+
+  async function runTail(tabId: string, generation: number) {
+    while (!disposed && generation === tailGenerations.get(tabId)) {
       if (document.visibilityState !== "visible" || accessState() !== "authenticated") {
         await new Promise(resolve => setTimeout(resolve, 500));
         continue;
       }
-      if (filterReloadPending.has(tab.id)) {
+      if (filterReloadPending.has(tabId)) {
         await new Promise(resolve => setTimeout(resolve, 75));
         continue;
       }
-      const current = streamTabById(tab.id);
+      const current = streamTabById(tabId);
       if (!current?.tailing) break;
 	  if (tailEndReached(current.filter.to)) {
-		stopTail(tab.id);
+		stopTail(tabId);
 		break;
 	  }
       const started = performance.now();
       const outcome = await loadRecords(current, "newer", generation);
-      if (generation !== tailGenerations.get(tab.id))
+      if (generation !== tailGenerations.get(tabId))
         break;
       const elapsed = performance.now() - started;
       const interval = tailPollIntervalMillis();
@@ -1272,6 +1283,8 @@ function textColumnValue(record: LogRecord, column: ColumnKey, nodeAliases: Read
   switch (column) {
     case "message":
       return record.message || "—";
+    case "throwable":
+      return record.throwable || "—";
     case "raw":
       return record.rawText || "—";
     default:
@@ -1301,6 +1314,8 @@ function columnValue(record: LogRecord, column: ColumnKey, nodeAliases: Readonly
       return formatSourceLocation(record) || "—";
     case "message":
       return oneLine(record.message) || "—";
+    case "throwable":
+      return record.throwable?.split(/\r?\n/, 1)[0] || "—";
     case "properties":
       return formatProperties(record.properties);
     case "raw":
@@ -1329,15 +1344,17 @@ function LogRecordDetail(props: { record: LogRecord; nodeAliases: ReadonlyMap<st
     <section class="detail-content">
       <DetailHeading label="Message" value={props.record.message || "—"} />
       <pre>{props.record.message || "—"}</pre>
-      <Show when={!props.record.rawText && props.record.throwable}>
+      <Show when={props.record.throwable}>
         {throwable => <>
           <DetailHeading label="Throwable" value={throwable()} />
           <pre class="throwable">{throwable()}</pre>
         </>}
       </Show>
       <Show when={props.record.rawText && props.record.rawText !== props.record.message}>
-        <DetailHeading label="Raw record" value={props.record.rawText!} />
-        <pre class="raw">{props.record.rawText}</pre>
+        <details class="raw-record">
+          <summary>Raw record</summary>
+          <pre class="raw">{props.record.rawText}</pre>
+        </details>
       </Show>
     </section>
   </aside>;
