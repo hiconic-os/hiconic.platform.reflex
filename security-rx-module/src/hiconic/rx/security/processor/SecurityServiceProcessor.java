@@ -285,6 +285,7 @@ public class SecurityServiceProcessor extends AbstractDispatchingServiceProcesso
 		AuthenticateCredentialsResponse authenticatedCredentialsResponse = maybe.get();
 		if (authenticatedCredentialsResponse instanceof AuthenticatedUserSession authenticatedUserSession) {
 			UserSession userSession = authenticatedUserSession.getUserSession();
+			ensureAllRole(userSession);
 			Reason authorizationFailure = checkAuthorization(validationResult.entryPoint(), userSession.getEffectiveRoles());
 			if (authorizationFailure != null) {
 				SecurityAudit.sessionOpeningFailed("ENTRY_POINT_FORBIDDEN", credentials, requestContext,
@@ -565,6 +566,8 @@ public class SecurityServiceProcessor extends AbstractDispatchingServiceProcesso
 			}
 		}
 
+		ensureAllRole(userSession);
+
 		Lazy<Reason> verifyReason = new Lazy<>(
 				() -> Reasons.build(InvalidSession.T).text("User session is invalid.").toReason());
 
@@ -583,6 +586,12 @@ public class SecurityServiceProcessor extends AbstractDispatchingServiceProcesso
 		}
 
 		return Maybe.complete(userSession);
+	}
+
+	private static void ensureAllRole(UserSession userSession) {
+		Set<String> effectiveRoles = userSession.getEffectiveRoles();
+		if (effectiveRoles == null || !effectiveRoles.contains("$all"))
+			userSession.setEffectiveRoles(Roles.withAllRole(effectiveRoles));
 	}
 
 	private User getCurrentUser(ServiceRequestContext requestContext) {

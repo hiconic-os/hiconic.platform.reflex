@@ -20,7 +20,9 @@ import org.assertj.core.api.Assertions;
 import org.junit.Test;
 
 import com.braintribe.gm.model.reason.Maybe;
+import com.braintribe.gm.model.reason.Reasons;
 import com.braintribe.gm.model.security.reason.AuthenticationFailure;
+import com.braintribe.gm.model.security.reason.MissingCredentials;
 import com.braintribe.gm.model.security.reason.Forbidden;
 import com.braintribe.gm.model.security.reason.InvalidCredentials;
 import com.braintribe.logging.Logger;
@@ -28,6 +30,7 @@ import com.braintribe.logging.ndc.mbean.NestedDiagnosticContext;
 import com.braintribe.model.access.security.SecurityAspect;
 import com.braintribe.model.processing.query.fluent.EntityQueryBuilder;
 import com.braintribe.model.processing.securityservice.api.attributes.OpenUserSessionEntryPointAttribute;
+import com.braintribe.model.processing.securityservice.api.attributes.LenientAuthenticationFailure;
 import com.braintribe.model.processing.service.api.SessionIdAspect;
 import com.braintribe.model.processing.service.common.context.UserSessionAspect;
 import com.braintribe.model.security.service.config.OpenUserSessionEntryPoint;
@@ -46,6 +49,7 @@ import hiconic.rx.access.model.md.InterceptAccessWith;
 import hiconic.rx.access.module.api.AccessContract;
 import hiconic.rx.hibernate.model.test.Person;
 import hiconic.rx.security.model.test.RunSecured;
+import hiconic.rx.security.model.test.RunOptionallySecured;
 import hiconic.rx.test.common.AbstractRxTest;
 
 public class SecurityTest extends AbstractRxTest {
@@ -200,6 +204,14 @@ public class SecurityTest extends AbstractRxTest {
 		Maybe<?> maybe = runSecured.eval(evaluator).getReasoned();
 		
 		Assertions.assertThat(maybe.isUnsatisfiedBy(AuthenticationFailure.T)).isTrue();
+	}
+
+	@Test
+	public void missingWebCredentialsDoNotBlockAnOptionalRequest() {
+		MissingCredentials missing = Reasons.build(MissingCredentials.T).text("No credentials supplied").toReason();
+		Maybe<?> response = AttributeContexts.derivePeek().set(LenientAuthenticationFailure.class, missing).buildAnd()
+				.execute(() -> RunOptionallySecured.T.create().eval(evaluator).getReasoned());
+		Assertions.assertThat(response.isSatisfied()).isTrue();
 	}
 	
 	@Test

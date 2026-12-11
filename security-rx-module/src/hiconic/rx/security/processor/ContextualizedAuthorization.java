@@ -22,6 +22,7 @@ import com.braintribe.gm.model.reason.Maybe;
 import com.braintribe.gm.model.reason.ReasonException;
 import com.braintribe.gm.model.reason.Reasons;
 import com.braintribe.gm.model.security.reason.AuthenticationFailure;
+import com.braintribe.gm.model.security.reason.MissingCredentials;
 import com.braintribe.gm.model.security.reason.MissingSession;
 import com.braintribe.logging.Logger;
 import com.braintribe.model.generic.eval.Evaluator;
@@ -99,7 +100,7 @@ public class ContextualizedAuthorization<C extends AttributeContext> {
 				}
 				else if (request != null ){
 					AuthenticationFailure lenientAuthenticationFailure = currentContext.findAttribute(LenientAuthenticationFailure.class).orElse(null);
-					if (lenientAuthenticationFailure != null) {
+					if (lenientAuthenticationFailure != null && !(lenientAuthenticationFailure instanceof MissingCredentials)) {
 						return lenientAuthenticationFailure.asMaybe();
 					}
 				}

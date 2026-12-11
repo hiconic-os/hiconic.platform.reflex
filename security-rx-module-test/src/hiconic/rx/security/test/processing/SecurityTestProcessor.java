@@ -18,6 +18,7 @@ import com.braintribe.model.processing.service.impl.AbstractDispatchingServicePr
 import com.braintribe.model.processing.service.impl.DispatchConfiguration;
 
 import hiconic.rx.security.model.test.RunSecured;
+import hiconic.rx.security.model.test.RunOptionallySecured;
 import hiconic.rx.security.model.test.SecurityTestRequest;
 
 public class SecurityTestProcessor extends AbstractDispatchingServiceProcessor<SecurityTestRequest, Object> {
@@ -25,6 +26,7 @@ public class SecurityTestProcessor extends AbstractDispatchingServiceProcessor<S
 	@Override
 	protected void configureDispatching(DispatchConfiguration<SecurityTestRequest, Object> dispatching) {
 		dispatching.registerReasoned(RunSecured.T, (c, r) -> runSecured());
+		dispatching.registerReasoned(RunOptionallySecured.T, (c, r) -> runSecured());
 	}
 
 	private Maybe<Object> runSecured() {
