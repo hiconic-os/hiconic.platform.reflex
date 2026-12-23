@@ -116,6 +116,7 @@ public class RxExecutionSpace implements RxExecutionContract {
 		return bean;
 	}
 
+	@Managed
 	private BasicRxWorkerManager defaultWorkerManager() {
 		BasicRxWorkerManager result = new BasicRxWorkerManager();
 		result.setExecutorService(executorService());
