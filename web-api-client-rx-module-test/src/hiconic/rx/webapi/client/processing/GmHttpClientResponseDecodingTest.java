@@ -201,6 +201,22 @@ public class GmHttpClientResponseDecodingTest {
 	}
 
 	@Test
+	public void reusesAndClosesUnderlyingHttpClient() throws Exception {
+		NotFound decoded = NotFound.create("decoded response");
+		StaticHttpClientProvider provider = new StaticHttpClientProvider(200, () -> new ByteArrayInputStream("valid".getBytes(UTF_8)));
+		GmHttpClient client = client(provider, ClosingMarshaller.succeedingWith(decoded));
+
+		client.sendRequest(positiveContext(client));
+		client.sendRequest(positiveContext(client));
+		assertEquals(1, provider.creationCount);
+
+		client.close();
+		client.close();
+		assertEquals(1, provider.closeCount);
+		assertThrows(IllegalStateException.class, () -> client.sendRequest(positiveContext(client)));
+	}
+
+	@Test
 	public void successfullyDecodedNegativeResponseStillCapturesTrailingBody() {
 		NotFound decoded = NotFound.create("decoded detail");
 		String body = "complete negative response";
@@ -243,13 +259,17 @@ public class GmHttpClientResponseDecodingTest {
 	}
 
 	private static GmHttpClient client(int statusCode, Supplier<InputStream> body, Marshaller marshaller) {
+		return client(new StaticHttpClientProvider(statusCode, body), marshaller);
+	}
+
+	private static GmHttpClient client(StaticHttpClientProvider provider, Marshaller marshaller) {
 		BasicConfigurableMarshallerRegistry registry = new BasicConfigurableMarshallerRegistry();
 		registry.setMarshallers(Map.of(MIME_TYPE, marshaller));
 
 		GmHttpClient client = new GmHttpClient();
 		client.setMarshallerRegistry(registry);
 		client.setStreamPipeFactory(StreamPipes.simpleFactory());
-		client.setHttpClientProvider(new StaticHttpClientProvider(statusCode, body));
+		client.setHttpClientProvider(provider);
 		return client;
 	}
 
@@ -319,6 +339,8 @@ public class GmHttpClientResponseDecodingTest {
 
 	private static final class StaticHttpClientProvider implements HttpClientProvider {
 		private final CloseableHttpClient client;
+		private int creationCount;
+		private int closeCount;
 
 		private StaticHttpClientProvider(int statusCode, Supplier<InputStream> body) {
 			this.client = new CloseableHttpClient() {
@@ -349,12 +371,14 @@ public class GmHttpClientResponseDecodingTest {
 
 				@Override
 				public void close() {
+					closeCount++;
 				}
 			};
 		}
 
 		@Override
 		public CloseableHttpClient provideHttpClient() {
+			creationCount++;
 			return client;
 		}
 

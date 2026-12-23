@@ -66,6 +66,7 @@ public class WebClientRxModuleSpace implements RxModuleContract, WebApiClientCon
 	// ################################################
 
 	@Override
+	@Managed
 	public HttpClient createHttpClient(WebApiRemoteProcessor deployable) {
 		GmHttpClient bean = new GmHttpClient();
 		bean.setBaseUrl(deployable.getBaseUrl());
@@ -85,8 +86,8 @@ public class WebClientRxModuleSpace implements RxModuleContract, WebApiClientCon
 
 	/**
 	 * The client provider for a concrete remote processor. Processors which leave the TLS related properties at their defaults share the
-	 * module's {@link #clientProvider() default provider} and thus its connection pool; anything deviating - a client certificate or relaxed
-	 * certificate/hostname verification - gets its own provider with its own pool and SSL context.
+	 * module's {@link #clientProvider() default provider}; each managed HTTP client owns its connection pool. A client with a certificate or
+	 * different TLS verification gets its own provider and SSL context.
 	 */
 	private HttpClientProvider clientProviderFor(WebApiRemoteProcessor deployable) {
 		boolean defaultTls = deployable.getClientCertificate() == null //

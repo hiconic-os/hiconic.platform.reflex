@@ -124,7 +124,7 @@ import hiconic.rx.webapi.client.api.HttpResponseBuilder;
 import hiconic.rx.webapi.client.api.HttpResponseMapping;
 import hiconic.rx.webapi.client.api.HttpResponseDecodingException;
 
-public class GmHttpClient implements HttpClient {
+public class GmHttpClient implements HttpClient, AutoCloseable {
 
 	private static final Logger logger = Logger.getLogger(GmHttpClient.class);
 	private static final int MAX_REASON_BODY_BYTES = 16 * 1024;
@@ -132,6 +132,9 @@ public class GmHttpClient implements HttpClient {
 
 	private String baseUrl;
 	protected HttpClientProvider httpClientProvider = new DefaultHttpClientProvider();
+	private final Object clientMonitor = new Object();
+	private volatile CloseableHttpClient client;
+	private volatile boolean closed;
 	private RequestConfig httpRequestConfig = RequestConfig.DEFAULT;
 	private MarshallerRegistry marshallerRegistry = defaultMarshallerRegistry();
 	private Credentials credentials = null;
@@ -819,17 +822,43 @@ public class GmHttpClient implements HttpClient {
 	}
 
 	private CloseableHttpClient getClient() {
-		try {
-			if (credentials != null) {
-				CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
-				credentialsProvider.setCredentials(AuthScope.ANY, this.credentials);
-
-				return httpClientProvider.provideClientBuilder().setDefaultCredentialsProvider(credentialsProvider).build();
-			} else {
-				return httpClientProvider.provideHttpClient();
+		CloseableHttpClient current = client;
+		if (current == null) {
+			synchronized (clientMonitor) {
+				if (closed)
+					throw new IllegalStateException("HTTP client is closed.");
+				current = client;
+				if (current == null) {
+					try {
+						if (credentials != null) {
+							CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+							credentialsProvider.setCredentials(AuthScope.ANY, credentials);
+							current = httpClientProvider.provideClientBuilder().setDefaultCredentialsProvider(credentialsProvider).build();
+						} else {
+							current = httpClientProvider.provideHttpClient();
+						}
+					} catch (Exception e) {
+						throw new RuntimeException("Could not create HTTP client.", e);
+					}
+					client = current;
+				}
 			}
-		} catch (Exception e) {
-			throw new RuntimeException("Could not create HTTP client.", e);
+		}
+		if (closed)
+			throw new IllegalStateException("HTTP client is closed.");
+		return current;
+	}
+
+	@Override
+	public void close() throws IOException {
+		synchronized (clientMonitor) {
+			if (closed)
+				return;
+			closed = true;
+			CloseableHttpClient current = client;
+			client = null;
+			if (current != null)
+				current.close();
 		}
 	}
 
