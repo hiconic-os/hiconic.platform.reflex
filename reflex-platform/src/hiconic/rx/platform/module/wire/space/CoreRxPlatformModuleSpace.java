@@ -33,6 +33,9 @@ import com.braintribe.model.service.api.MulticastRequest;
 import com.braintribe.model.service.api.PushRequest;
 import com.braintribe.model.service.api.UnicastRequest;
 import com.braintribe.model.service.api.result.PushResponse;
+import com.braintribe.model.service.api.result.MulticastResponse;
+import hiconic.rx.casting.api.CastingContract;
+import hiconic.rx.platform.processing.cluster.CastingRouter;
 import com.braintribe.wire.api.annotation.Import;
 import com.braintribe.wire.api.annotation.Managed;
 
@@ -66,7 +69,7 @@ import hiconic.rx.resource.model.configuration.ResourceStorageConfiguration;
  * Module that brings core ...
  */
 @Managed
-public class CoreRxPlatformModuleSpace implements RxModuleContract, PushContract, InitializerContract, InitializerBackendContract {
+public class CoreRxPlatformModuleSpace implements CastingContract, RxModuleContract, PushContract, InitializerContract, InitializerBackendContract {
 
 	private static final String INITIALIZER_USE_CASE = "rx-platform-initializers";
 
@@ -84,7 +87,7 @@ public class CoreRxPlatformModuleSpace implements RxModuleContract, PushContract
 	}
 
 	private void configureInternalDomainDefaulting(ModelConfiguration internalDefaultingModelConfiguration) {
-		internalDefaultingModelConfiguration.bindRequest(MulticastRequest.T, this::defaultMulticastProcessor, -1d);
+		internalDefaultingModelConfiguration.bindRequest(MulticastRequest.T, this::castingRouter, -1d);
 		internalDefaultingModelConfiguration.bindRequest(ExecuteAuthorized.T, () -> ExecuteAuthorizedServiceProcessor.INSTANCE, -1d);
 	}
 
@@ -159,6 +162,21 @@ public class CoreRxPlatformModuleSpace implements RxModuleContract, PushContract
 		return bean;
 	}
 	
+    @Managed
+    private CastingRouter castingRouter() {
+        return new CastingRouter(defaultMulticastProcessor());
+    }
+
+    @Override
+    public void bindDefaultCarrier(ServiceProcessor<MulticastRequest, MulticastResponse> carrier) {
+        castingRouter().bindDefaultCarrier(carrier);
+    }
+
+    @Override
+    public void bindLiveCarrier(ServiceProcessor<MulticastRequest, MulticastResponse> carrier) {
+        castingRouter().bindLiveCarrier(carrier);
+    }
+
 	@Managed
 	private SingleInstanceMulticastProcessor defaultMulticastProcessor() {
 		SingleInstanceMulticastProcessor bean = new SingleInstanceMulticastProcessor();
