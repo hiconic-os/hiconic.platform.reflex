@@ -348,12 +348,12 @@ public class MulticastRxProcessor implements ServiceProcessor<MulticastRequest, 
 
 	}
 
-	private MulticastResponse processLocally(ServiceRequestContext requestContext, MulticastRequest request) {
+	MulticastResponse processLocally(ServiceRequestContext requestContext, MulticastRequest request) {
 		ServiceRequest payloadRequest = request.getServiceRequest();
 		EvalContext<?> evalContext = payloadRequest.eval(requestEvaluator);
 		evalContext.setAttribute(ParentAttributeContextAspect.class, requestContext);
 		if (isAsync(request)) {
-			evalContext.getAttribute(null);
+			evalContext.executeAsync();
 			return null;
 		} else {
 			ServiceResult serviceResult = null;
