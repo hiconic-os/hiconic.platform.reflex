@@ -101,6 +101,12 @@ public class RxApplicationSpace implements RxApplicationContract {
 		return result;
 	}
 
+    @Override
+    @Managed
+    public String incarnationId() {
+        return UUID.randomUUID().toString();
+    }
+
 	@Override
 	@Managed
 	public InstanceId instanceId() {

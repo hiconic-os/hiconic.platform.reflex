@@ -231,13 +231,8 @@ public class RxPlatform implements AutoCloseable {
 			try (@SuppressWarnings("unused") RxPlatform platform = new RxPlatform(args)) {
 				Object monitor = new Object();
 
-				// Registering the shutdown hook
-				Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-					ConsoleOutputs.println("Shutting down Application");
-					synchronized (monitor) {
-						monitor.notify();
-					}
-				}));
+				// The JVM waits for hooks, not for a main thread merely awakened by a hook.
+				Runtime.getRuntime().addShutdownHook(shutdownHook(platform::close, monitor));
 
 				try {
 					synchronized (monitor) {
@@ -265,6 +260,19 @@ public class RxPlatform implements AutoCloseable {
 
 		if (exitCode != 0)
 			System.exit(exitCode);
+	}
+
+	static Thread shutdownHook(Runnable shutdown, Object monitor) {
+		return new Thread(() -> {
+			ConsoleOutputs.println("Shutting down Application");
+			try {
+				shutdown.run();
+			} finally {
+				synchronized (monitor) {
+					monitor.notifyAll();
+				}
+			}
+		}, "rx-platform-shutdown");
 	}
 
 	private static void printStartupFailure(Throwable throwable, Reason reason) {
@@ -371,7 +379,7 @@ public class RxPlatform implements AutoCloseable {
 	}
 
 	@Override
-	public void close() {
+	public synchronized void close() {
 		try {
 			if (platformContract != null)
 				platformContract.onApplicationShutdown();

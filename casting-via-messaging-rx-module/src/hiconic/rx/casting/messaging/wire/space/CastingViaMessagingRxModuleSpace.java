@@ -16,14 +16,13 @@ package hiconic.rx.casting.messaging.wire.space;
 import com.braintribe.model.messaging.Topic;
 import com.braintribe.model.processing.mqrpc.server.GmMqRpcServer;
 import com.braintribe.model.processing.service.api.aspect.EndpointExposureAspect;
-import com.braintribe.model.service.api.MulticastRequest;
 import com.braintribe.wire.api.annotation.Import;
 import com.braintribe.wire.api.annotation.Managed;
 
 import hiconic.rx.casting.messaging.processing.MulticastRxProcessor;
+import hiconic.rx.casting.api.CastingContract;
 import hiconic.rx.messaging.api.MessagingContract;
 import hiconic.rx.messaging.api.MessagingDestinationsContract;
-import hiconic.rx.module.api.service.ServiceDomainConfiguration;
 import hiconic.rx.module.api.service.ServiceDomainConfigurations;
 import hiconic.rx.module.api.wire.RxModuleContract;
 import hiconic.rx.module.api.wire.RxPlatformContract;
@@ -40,6 +39,9 @@ public class CastingViaMessagingRxModuleSpace implements RxModuleContract {
 	private RxPlatformContract platform;
 
 	@Import
+	private CastingContract casting;
+
+	@Import
 	private MessagingContract messaging;
 
 	@Import
@@ -50,9 +52,7 @@ public class CastingViaMessagingRxModuleSpace implements RxModuleContract {
 
 	@Override
 	public void configureServiceDomains(ServiceDomainConfigurations configurations) {
-		ServiceDomainConfiguration internalSd = configurations.internal();
-
-		internalSd.bindRequest(MulticastRequest.T, this::multicastProcessor);
+		casting.bindDefaultCarrier(multicastProcessor());
 	}
 
 	@Managed

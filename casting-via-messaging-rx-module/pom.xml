@@ -12,7 +12,7 @@
         <dependency>
             <groupId>hiconic.platform.reflex</groupId>
             <artifactId>reflex-module-api</artifactId>
-            <version>${V.hiconic.platform.reflex}</version>
+            <version>[1.0.68-rc,1.1)</version>
         </dependency>
         <dependency>
             <groupId>hiconic.platform.reflex</groupId>

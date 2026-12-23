@@ -41,6 +41,10 @@ public interface RxApplicationContract extends WireSpace {
 
 	/** Holds the applicationId and nodeId information (not sure why this was introduced). */
 	InstanceId instanceId();
+
+    /** Unique for this running application incarnation, even with a configured stable node ID.
+     * Legacy providers return null and cannot advertise live peer routing until they supply a boot identity. */
+    default String incarnationId() { return null; }
 	
 	LiveInstances liveInstances();
 }

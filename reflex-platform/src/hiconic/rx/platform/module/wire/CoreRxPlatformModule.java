@@ -26,6 +26,7 @@ public enum CoreRxPlatformModule implements RxModule<CoreRxPlatformModuleSpace> 
 
 	@Override
 	public void bindExports(Exports exports) {
+		exports.bind(hiconic.rx.casting.api.CastingContract.class, CoreRxPlatformModuleSpace.class);
 		exports.bind(PushContract.class, CoreRxPlatformModuleSpace.class);
 		exports.bind(InitializerContract.class, CoreRxPlatformModuleSpace.class);
 		exports.bind(InitializerBackendContract.class, CoreRxPlatformModuleSpace.class);
