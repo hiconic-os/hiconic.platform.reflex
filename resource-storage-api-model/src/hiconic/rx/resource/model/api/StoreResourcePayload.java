@@ -32,6 +32,15 @@ public interface StoreResourcePayload extends ResourcePayloadRequest {
 	void setData(Resource data);
 	
 	/**
+	 * Optional logical directory hint, relative to the selected storage's root/prefix.
+	 * The file name remains Resource.name. A storage may use, transform or ignore this hint;
+	 * it does not reserve a key, request overwrite, or guarantee a physical location.
+	 * Callers must use the ResourceSource returned by the storage for later access/deletion.
+	 */
+	String getStoragePath();
+	void setStoragePath(String storagePath);
+
+	/**
 	 * Optional storageId of the ResourceStorage to use for storing this resource.
 	 * <p>
 	 * If set, the {@link #getSourceType() sourceType} property is ignored.
