@@ -119,9 +119,10 @@ public class AccessBasedUserService implements UserService {
         var result=new java.util.TreeMap<String,Role>();var session=newSession();
         for(var type:List.of(Role.T,Group.T)){
             var query=new com.braintribe.model.processing.query.fluent.SelectQueryBuilder().from(type,"r").select("r","id").select("r","name").done();
-            for(Object value:session.query().select(query).list()){
-                Object[] row=(Object[])value;String name=(String)row[1];if(name==null||name.isBlank())continue;
-                var role=Role.T.create();role.setId(row[0]==null?null:(type==Group.T?"group:":"")+row[0]);role.setName(type==Group.T?"$group-"+name:name);result.putIfAbsent(role.getName(),role);
+            List<com.braintribe.model.record.ListRecord> rows=session.queryDetached().select(query).list();
+            for(var row:rows){
+                String name=(String)row.get(1);if(name==null||name.isBlank())continue;
+                var role=Role.T.create();role.setId(row.get(0)==null?null:(type==Group.T?"group:":"")+row.get(0));role.setName(type==Group.T?"$group-"+name:name);result.putIfAbsent(role.getName(),role);
             }
         }return List.copyOf(result.values());
     }

@@ -1,0 +1,10 @@
+accesses:
+- !hiconic.rx.access.hibernate.model.configuration.HibernateAccess
+  accessId: auth
+  dataModelNames:
+  - com.braintribe.gm:user-model
+  databaseName: auth
+- !hiconic.rx.access.smood.model.configuration.SmoodAccess
+  accessId: smood-auth
+  dataModelNames:
+  - com.braintribe.gm:user-model
