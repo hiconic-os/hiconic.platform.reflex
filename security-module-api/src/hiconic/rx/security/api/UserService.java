@@ -23,12 +23,20 @@ import com.braintribe.model.securityservice.credentials.identification.UserIdent
 import com.braintribe.model.securityservice.credentials.identification.UserNameIdentification;
 import com.braintribe.model.user.Group;
 import com.braintribe.model.user.User;
+import com.braintribe.model.user.Role;
 
 /**
  * Service to concentrate {@link User} related operations useful to components (authenticators / other internal services) under the security service
  * domain.
  */
 public interface UserService {
+
+    /** Detached identity projections of known role names in the active provider, including group
+     * roles. No users or credentials are returned. Unsupported providers fail explicitly rather
+     * than pretending their catalog is empty. This is administration, not an authorization check. */
+    default List<Role> listRoles() {
+        throw new UnsupportedOperationException("This user service does not provide a role directory");
+    }
 
 	String userServiceId();
 

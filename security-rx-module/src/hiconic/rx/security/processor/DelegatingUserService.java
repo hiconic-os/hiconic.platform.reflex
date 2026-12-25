@@ -8,6 +8,7 @@ import com.braintribe.gm.model.reason.Reason;
 import com.braintribe.model.processing.securityservice.api.exceptions.UserNotFoundException;
 import com.braintribe.model.securityservice.credentials.identification.UserIdentification;
 import com.braintribe.model.user.User;
+import com.braintribe.model.user.Role;
 
 import hiconic.rx.security.api.UserService;
 
@@ -34,6 +35,8 @@ public class DelegatingUserService implements UserService {
 	public String userServiceId() {
 		return userServiceId;
 	}
+
+    @Override public List<Role> listRoles() { return delegate().listRoles(); }
 
 	@Override
 	public User findUser(String propertyName, String propertyValue) {

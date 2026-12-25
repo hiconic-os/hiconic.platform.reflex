@@ -25,6 +25,8 @@ import com.braintribe.model.generic.reflection.Property;
 import com.braintribe.model.processing.securityservice.api.exceptions.UserNotFoundException;
 import com.braintribe.model.securityservice.credentials.identification.UserIdentification;
 import com.braintribe.model.user.User;
+import com.braintribe.model.user.Role;
+import com.braintribe.model.user.Group;
 
 import hiconic.rx.security.api.UserService;
 import hiconic.rx.security.api.PasswordHashing;
@@ -53,6 +55,19 @@ public class StaticUserService implements UserService {
 			this.users.put(user.getName(), user);
 		}
 	}
+
+    private List<Role> declaredRoles=List.of();
+    private List<Group> declaredGroups=List.of();
+    public void setDeclaredRoles(List<Role> roles){declaredRoles=List.copyOf(roles);}
+    public void setDeclaredGroups(List<Group> groups){declaredGroups=List.copyOf(groups);}
+    @Override public List<Role> listRoles(){
+        var result=new java.util.TreeMap<String,Role>();
+        java.util.function.Consumer<Role> add=role->{if(role!=null&&role.getName()!=null&&!role.getName().isBlank()){var copy=Role.T.create();copy.setId(role.getId());copy.setName(role.getName());result.putIfAbsent(copy.getName(),copy);}};
+        java.util.function.Consumer<Group> group=value->{value.getRoles().forEach(add);if(value.getName()!=null&&!value.getName().isBlank()){var copy=Role.T.create();copy.setId(value.getId()==null?null:"group:"+value.getId());copy.setName(value.roleName());result.putIfAbsent(copy.getName(),copy);}};
+        declaredRoles.forEach(add);declaredGroups.forEach(group);
+        users.values().forEach(user->{user.getRoles().forEach(add);user.getGroups().forEach(group);});
+        return List.copyOf(result.values());
+    }
 
 	@Override
 	public User findUser(String propertyName, String propertyValue) {

@@ -117,7 +117,9 @@ public class SecurityRxModuleSpace implements RxModuleContract, SecurityContract
 
 	@Managed
 	private SecurityRoleAuthorization roleAuthorization() {
-		return new SecurityRoleAuthorization(adminRoles());
+		var authorization=new SecurityRoleAuthorization(adminRoles());
+        authorization.setRoleDirectory(()->userServices.userService().listRoles());
+        return authorization;
 	}
 
 	@Managed

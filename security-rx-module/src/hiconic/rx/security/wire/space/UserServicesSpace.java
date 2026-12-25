@@ -121,6 +121,8 @@ public class UserServicesSpace implements WireSpace {
 		StaticUserService bean = new StaticUserService();
 		bean.setPasswordHashing(passwordHashing());
 		bean.setUsers(configuredUsersAndSystemUser());
+        bean.setDeclaredRoles(usersConfiguration().getRoles());
+        bean.setDeclaredGroups(usersConfiguration().getGroups());
 		return bean;
 	}
 

@@ -13,6 +13,9 @@ import hiconic.rx.module.api.auth.RoleAuthorization;
 
 public class SecurityRoleAuthorization implements RoleAuthorization {
 	private final Set<String> adminRoles;
+    private java.util.function.Supplier<java.util.List<com.braintribe.model.user.Role>> roleDirectory=()->{throw new UnsupportedOperationException("Role directory unavailable");};
+    public void setRoleDirectory(java.util.function.Supplier<java.util.List<com.braintribe.model.user.Role>> value){roleDirectory=java.util.Objects.requireNonNull(value);}
+    @Override public java.util.List<com.braintribe.model.user.Role> listRoles(){return roleDirectory.get();}
 
 	public SecurityRoleAuthorization(Set<String> adminRoles) {
 		this.adminRoles = adminRoles == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(adminRoles));
